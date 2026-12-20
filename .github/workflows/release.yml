@@ -1,145 +1,53 @@
 name: Release
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+.[0-9]+"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: Publish release
+  verify:
+    name: verify tag matches manifest version
     runs-on: ubuntu-latest
-    env:
-      RELEASE_TAG: ${{ github.event.release.tag_name }}
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-          fetch-tags: true
-          ref: main
-
-      - name: Configure git
+          persist-credentials: false
+      - name: Compare tag and manifest.json version
         run: |
-          git config user.name github-actions
-          git config user.email github-actions@github.com
-
-      - name: Detect domain
-        id: meta
-        run: |
-          DOMAIN=$(python3 -c "
-          import json, glob
-          f = glob.glob('custom_components/*/manifest.json')[0]
-          print(json.load(open(f))['domain'])
-          ")
-          echo "domain=$DOMAIN" >> "$GITHUB_OUTPUT"
-          echo "manifest=custom_components/$DOMAIN/manifest.json" >> "$GITHUB_OUTPUT"
-          echo "zip_name=${DOMAIN}.zip" >> "$GITHUB_OUTPUT"
-
-      - name: Update manifest version
-        env:
-          MANIFEST: ${{ steps.meta.outputs.manifest }}
-        run: |
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-
-          tag = os.environ["RELEASE_TAG"]
-          version = tag.lstrip("v")
-          p = Path(os.environ["MANIFEST"])
-
-          with p.open() as f:
-              m = json.load(f)
-
-          m["version"] = version
-
-          ordered = {
-              "domain": m["domain"],
-              "name": m["name"],
-              **{k: v for k, v in sorted(m.items()) if k not in {"domain", "name"}},
-          }
-
-          with p.open("w") as f:
-              json.dump(ordered, f, indent=2)
-              f.write("\n")
-
-          print(f"Bumped to {version}")
-          PY
-
-      - name: Commit and push manifest bump
-        id: commit
-        env:
-          MANIFEST: ${{ steps.meta.outputs.manifest }}
-        run: |
-          if git diff --quiet -- "$MANIFEST"; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          MANIFEST_VERSION=$(python3 -c 'import json; print(json.load(open("custom_components/tautulli_extended/manifest.json"))["version"])')
+          if [ "${MANIFEST_VERSION}" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match manifest.json version ${MANIFEST_VERSION}" >&2
+            exit 1
           fi
-          git add "$MANIFEST"
-          git commit -m "chore: bump manifest version to $RELEASE_TAG"
-          git push origin HEAD:main
-          echo "changed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Move tag to bump commit
-        if: steps.commit.outputs.changed == 'true'
-        run: |
-          git tag -f "$RELEASE_TAG" HEAD
-          git push origin "refs/tags/$RELEASE_TAG" --force
+  ci:
+    name: ci
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      pull-requests: read
 
-      - name: Check dependency freshness
-        run: |
-          python3 - <<'EOF'
-          import json, urllib.request, sys
-          from pathlib import Path
-
-          manifest_paths = list(Path('custom_components').glob('*/manifest.json'))
-          if not manifest_paths:
-              print('No manifest.json found')
-              sys.exit(0)
-
-          manifest = json.loads(manifest_paths[0].read_text())
-          requirements = manifest.get('requirements', [])
-          if not requirements:
-              print('No requirements in manifest')
-              sys.exit(0)
-
-          outdated = []
-          for req in requirements:
-              pkg = req.split('==')[0].split('>=')[0].split('~=')[0].strip()
-              pinned = req.split('==')[1].strip() if '==' in req else '(unpinned)'
-              try:
-                  url = f'https://pypi.org/pypi/{pkg}/json'
-                  with urllib.request.urlopen(url, timeout=10) as r:
-                      data = json.load(r)
-                  latest = data['info']['version']
-                  if pinned != latest and pinned != '(unpinned)':
-                      outdated.append(f'{pkg}: pinned={pinned}, latest={latest}')
-              except Exception as e:
-                  print(f'Warning: could not check {pkg}: {e}')
-
-          if outdated:
-              print('::warning::Outdated dependencies detected (release NOT blocked):')
-              for o in outdated:
-                  print(f'  {o}')
-          else:
-              print('All dependencies up to date')
-          EOF
-
-      - name: Create zip asset
-        env:
-          DOMAIN: ${{ steps.meta.outputs.domain }}
-          ZIP: ${{ steps.meta.outputs.zip_name }}
-        run: |
-          zip -r "$ZIP" "custom_components/$DOMAIN/"
-
-      - name: Upload zip to release
+  publish:
+    name: release
+    needs: [verify, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ZIP: ${{ steps.meta.outputs.zip_name }}
         run: |
-          gh release upload "$RELEASE_TAG" \
-            "$ZIP" \
-            --repo "${{ github.repository }}" \
-            --clobber
+          # a release made by hand before the tag push already exists: keep it instead of failing with 422
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "release ${GITHUB_REF_NAME} already exists, keeping it"
+            exit 0
+          fi
+          gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --generate-notes --verify-tag

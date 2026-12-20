@@ -4,8 +4,29 @@ import aiohttp
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+)
 
-from .const import CONF_API_KEY, CONF_URL, DOMAIN
+from .const import (
+    CONF_API_KEY,
+    CONF_LANGUAGE,
+    CONF_URL,
+    DOMAIN,
+    LANGUAGES,
+    LEGACY_LANGUAGE,
+    default_language,
+)
+
+LANGUAGE = SelectSelector(
+    SelectSelectorConfig(
+        options=[
+            SelectOptionDict(value=code, label=name) for code, name in LANGUAGES.items()
+        ]
+    )
+)
 
 
 class TautulliExtendedConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -29,7 +50,11 @@ class TautulliExtendedConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if await self._test_connection(url, api_key):
                 return self.async_create_entry(
                     title="Tautulli Extended",
-                    data={CONF_URL: url, CONF_API_KEY: api_key},
+                    data={
+                        CONF_URL: url,
+                        CONF_API_KEY: api_key,
+                        CONF_LANGUAGE: user_input[CONF_LANGUAGE],
+                    },
                 )
             errors["base"] = "cannot_connect"
 
@@ -39,6 +64,9 @@ class TautulliExtendedConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(CONF_URL): str,
                     vol.Required(CONF_API_KEY): str,
+                    vol.Required(
+                        CONF_LANGUAGE, default=default_language(self.hass)
+                    ): LANGUAGE,
                 }
             ),
             errors=errors,
@@ -62,7 +90,11 @@ class TautulliExtendedConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_update_reload_and_abort(
                     entry,
                     unique_id=url,
-                    data={CONF_URL: url, CONF_API_KEY: api_key},
+                    data={
+                        CONF_URL: url,
+                        CONF_API_KEY: api_key,
+                        CONF_LANGUAGE: user_input[CONF_LANGUAGE],
+                    },
                 )
             errors["base"] = "cannot_connect"
 
@@ -72,6 +104,10 @@ class TautulliExtendedConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(CONF_URL, default=entry.data[CONF_URL]): str,
                     vol.Optional(CONF_API_KEY): str,
+                    vol.Required(
+                        CONF_LANGUAGE,
+                        default=entry.data.get(CONF_LANGUAGE, LEGACY_LANGUAGE),
+                    ): LANGUAGE,
                 }
             ),
             errors=errors,

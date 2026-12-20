@@ -1,0 +1,41 @@
+name: Bug report
+description: Something does not work or shows a wrong value
+labels: [bug]
+assignees: [macokay]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please do not paste passwords, serial numbers or public IP addresses. Replace them with placeholders.
+  - type: input
+    id: version
+    attributes:
+      label: Integration version
+      description: For example `0.0.1`.
+    validations:
+      required: true
+  - type: input
+    id: homeassistant
+    attributes:
+      label: Home Assistant version
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Device or service
+      description: Model and firmware version.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect, and what happened?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and diagnostics
+      description: Log lines that mention `tautulli_extended`, and the diagnostics file from the integration page. Read both through before you share them.
+      render: text

@@ -30,3 +30,15 @@ def test_translations_match():
     for language in ("en", "da"):
         translation = load(COMPONENT / "translations" / f"{language}.json")
         assert keys(translation) == keys(strings), language
+
+
+def test_readme_lists_every_entity():
+    readme = (ROOT / "README.md").read_text().lower()
+    entity = load(COMPONENT / "strings.json").get("entity", {})
+    missing = [
+        item["name"]
+        for platform in entity.values()
+        for item in platform.values()
+        if "{" not in item["name"] and f"| {item['name'].lower()} |" not in readme
+    ]
+    assert missing == []

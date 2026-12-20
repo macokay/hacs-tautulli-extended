@@ -36,7 +36,7 @@ def _compute_stats(categories: list, daily: list) -> dict:
     year_start = f"{dt_util.now().year}-01-01"
     this_year_total = 0
     this_year_daily: dict = {}
-    for date_str, total in zip(categories, daily):
+    for date_str, total in zip(categories, daily, strict=True):
         if date_str >= year_start:
             this_year_total += total
             this_year_daily[date_str] = total
@@ -46,9 +46,9 @@ def _compute_stats(categories: list, daily: list) -> dict:
         "total_30d": sum(daily[-30:]) if len(daily) >= 30 else sum(daily),
         "total_7d": sum(daily[-7:]) if len(daily) >= 7 else sum(daily),
         "total_this_year": this_year_total,
-        "daily_365d": dict(zip(categories, daily)),
-        "daily_30d": dict(zip(categories[-30:], daily[-30:])),
-        "daily_7d": dict(zip(categories[-7:], daily[-7:])),
+        "daily_365d": dict(zip(categories, daily, strict=True)),
+        "daily_30d": dict(zip(categories[-30:], daily[-30:], strict=True)),
+        "daily_7d": dict(zip(categories[-7:], daily[-7:], strict=True)),
         "daily_this_year": this_year_daily,
     }
 
@@ -60,7 +60,9 @@ async def async_setup_entry(
 ) -> None:
     """Set up Tautulli Extended sensors from config entry."""
     config = hass.data[DOMAIN][entry.entry_id]
-    coordinator = TautulliCoordinator(hass, config[CONF_URL], config[CONF_API_KEY])
+    coordinator = TautulliCoordinator(
+        hass, config[CONF_URL], config[CONF_API_KEY], config["names"]
+    )
     await coordinator.async_config_entry_first_refresh()
 
     async_add_entities(
@@ -89,11 +91,14 @@ async def async_setup_entry(
 class TautulliCoordinator(DataUpdateCoordinator):
     """Coordinator that fetches data from the Tautulli API."""
 
-    def __init__(self, hass: HomeAssistant, url: str, api_key: str) -> None:
+    def __init__(
+        self, hass: HomeAssistant, url: str, api_key: str, names: dict[str, str]
+    ) -> None:
         """Initialize the coordinator."""
         super().__init__(
             hass, _LOGGER, name="Tautulli Extended", update_interval=SCAN_INTERVAL
         )
+        self.names = names
         self._url = url
         self._api_key = api_key
         self._session = async_get_clientsession(hass)
@@ -272,12 +277,19 @@ class TautulliBaseSensor(CoordinatorEntity, SensorEntity):
         self._entry = entry
 
     @property
+    def name(self) -> str:
+        """Return the name in the language chosen for this integration."""
+        return self.coordinator.names[
+            f"component.{DOMAIN}.entity.sensor.{self.translation_key}.name"
+        ]
+
+    @property
     def device_info(self):
         """Return device info."""
         return {
             "identifiers": {(DOMAIN, self._entry.entry_id)},
             "name": "Tautulli Extended",
-            "manufacturer": "macokay",
+            "manufacturer": "Mac O Kay",
             "entry_type": "service",
         }
 
@@ -286,7 +298,7 @@ class TautulliBaseSensor(CoordinatorEntity, SensorEntity):
 
 
 class TautulliTotalMoviesSensor(TautulliBaseSensor):
-    _attr_name = "Total Movies"
+    _attr_translation_key = "total_movies"
     _attr_icon = "mdi:filmstrip"
     _attr_native_unit_of_measurement = "movies"
 
@@ -304,7 +316,7 @@ class TautulliTotalMoviesSensor(TautulliBaseSensor):
 
 
 class TautulliTotalShowsSensor(TautulliBaseSensor):
-    _attr_name = "Total TV Shows"
+    _attr_translation_key = "total_shows"
     _attr_icon = "mdi:television-classic"
     _attr_native_unit_of_measurement = "shows"
 
@@ -325,7 +337,7 @@ class TautulliTotalShowsSensor(TautulliBaseSensor):
 
 
 class TautulliActiveStreamsSensor(TautulliBaseSensor):
-    _attr_name = "Active Streams"
+    _attr_translation_key = "active_streams"
     _attr_icon = "mdi:play-network"
     _attr_native_unit_of_measurement = "streams"
 
@@ -347,7 +359,7 @@ class TautulliActiveStreamsSensor(TautulliBaseSensor):
 
 
 class TautulliActiveStreamTypeSensor(TautulliBaseSensor):
-    _attr_name = "Active Stream Type"
+    _attr_translation_key = "active_stream_type"
     _attr_icon = "mdi:filmstrip-box-multiple"
     _attr_state_class = None
 
@@ -372,7 +384,7 @@ class TautulliActiveStreamTypeSensor(TautulliBaseSensor):
 
 
 class TautulliStreams7dSensor(TautulliBaseSensor):
-    _attr_name = "Streams (7 Days)"
+    _attr_translation_key = "streams_7d"
     _attr_icon = "mdi:chart-bar"
     _attr_native_unit_of_measurement = "plays"
 
@@ -390,7 +402,7 @@ class TautulliStreams7dSensor(TautulliBaseSensor):
 
 
 class TautulliStreams30dSensor(TautulliBaseSensor):
-    _attr_name = "Streams (30 Days)"
+    _attr_translation_key = "streams_30d"
     _attr_icon = "mdi:chart-bar"
     _attr_native_unit_of_measurement = "plays"
 
@@ -408,7 +420,7 @@ class TautulliStreams30dSensor(TautulliBaseSensor):
 
 
 class TautulliStreams365dSensor(TautulliBaseSensor):
-    _attr_name = "Streams (1 Year)"
+    _attr_translation_key = "streams_365d"
     _attr_icon = "mdi:chart-bar"
     _attr_native_unit_of_measurement = "plays"
 
@@ -426,7 +438,7 @@ class TautulliStreams365dSensor(TautulliBaseSensor):
 
 
 class TautulliStreamsThisYearSensor(TautulliBaseSensor):
-    _attr_name = "Streams (This Year)"
+    _attr_translation_key = "streams_this_year"
     _attr_icon = "mdi:calendar-check"
     _attr_native_unit_of_measurement = "plays"
 
@@ -464,42 +476,42 @@ class _OptionalStreamSensor(TautulliBaseSensor):
 
 
 class TautulliMovieStreams7dSensor(_OptionalStreamSensor):
-    _attr_name = "Movie Streams (7 Days)"
+    _attr_translation_key = "movie_streams_7d"
     _data_key = "movie_streams_7d"
 
 
 class TautulliMovieStreams30dSensor(_OptionalStreamSensor):
-    _attr_name = "Movie Streams (30 Days)"
+    _attr_translation_key = "movie_streams_30d"
     _data_key = "movie_streams_30d"
 
 
 class TautulliMovieStreams365dSensor(_OptionalStreamSensor):
-    _attr_name = "Movie Streams (1 Year)"
+    _attr_translation_key = "movie_streams_365d"
     _data_key = "movie_streams_365d"
 
 
 class TautulliMovieStreamsThisYearSensor(_OptionalStreamSensor):
-    _attr_name = "Movie Streams (This Year)"
+    _attr_translation_key = "movie_streams_this_year"
     _attr_icon = "mdi:calendar-check"
     _data_key = "movie_streams_this_year"
 
 
 class TautulliSeriesStreams7dSensor(_OptionalStreamSensor):
-    _attr_name = "Series Streams (7 Days)"
+    _attr_translation_key = "episode_streams_7d"
     _data_key = "episode_streams_7d"
 
 
 class TautulliSeriesStreams30dSensor(_OptionalStreamSensor):
-    _attr_name = "Series Streams (30 Days)"
+    _attr_translation_key = "episode_streams_30d"
     _data_key = "episode_streams_30d"
 
 
 class TautulliSeriesStreams365dSensor(_OptionalStreamSensor):
-    _attr_name = "Series Streams (1 Year)"
+    _attr_translation_key = "episode_streams_365d"
     _data_key = "episode_streams_365d"
 
 
 class TautulliSeriesStreamsThisYearSensor(_OptionalStreamSensor):
-    _attr_name = "Series Streams (This Year)"
+    _attr_translation_key = "episode_streams_this_year"
     _attr_icon = "mdi:calendar-check"
     _data_key = "episode_streams_this_year"

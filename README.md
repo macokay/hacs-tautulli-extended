@@ -38,7 +38,7 @@
 - **Movie streams** and **Series streams** broken out separately for each period (optional sensors, disabled by default)
 - Library counts persist via cache when Plex is offline — sensors won't drop to zero
 - GUI config flow — no YAML needed
-- Danish and English translations
+- Entity names in Danish or English, chosen when you add the integration or later under **Reconfigure**. The device is made by "Mac O Kay"
 - Reconfigure the URL or API key later without removing the integration
 - Streams and libraries update every 60 seconds; play history every 15 minutes
 
@@ -82,6 +82,7 @@
 |---|---|
 | Tautulli URL | Base URL of your Tautulli instance (e.g. `http://192.168.1.100:8181`) |
 | API key | Your Tautulli API key |
+| Language of entity names | Danish or English. Preselected from the language of Home Assistant |
 
 The integration tests the connection against the Tautulli API before saving.
 
@@ -97,26 +98,26 @@ Home Assistant's own Tautulli integration reports live activity, bandwidth, top 
 
 ### Entities
 
-| Entity | Type | Default | Description |
-|---|---|---|---|
-| `sensor.tautulli_extended_total_movies` | `int` | Enabled | Total movies across all movie libraries |
-| `sensor.tautulli_extended_total_tv_shows` | `int` | Enabled | Total TV shows (not seasons or episodes) |
-| `sensor.tautulli_extended_active_streams` | `int` | Enabled | Number of currently active streams |
-| `sensor.tautulli_extended_active_stream_type` | `string` | Enabled | Movie, TV Show, Mixed, or Idle |
-| `sensor.tautulli_extended_streams_7_days` | `int` | Enabled | Total play count over the last 7 days |
-| `sensor.tautulli_extended_streams_30_days` | `int` | Enabled | Total play count over the last 30 days |
-| `sensor.tautulli_extended_streams_1_year` | `int` | Enabled | Total play count over the last 365 days |
-| `sensor.tautulli_extended_streams_this_year` | `int` | Enabled | Total play count since January 1st |
-| `sensor.tautulli_extended_movie_streams_7_days` | `int` | Disabled | Movie play count over the last 7 days |
-| `sensor.tautulli_extended_movie_streams_30_days` | `int` | Disabled | Movie play count over the last 30 days |
-| `sensor.tautulli_extended_movie_streams_1_year` | `int` | Disabled | Movie play count over the last 365 days |
-| `sensor.tautulli_extended_movie_streams_this_year` | `int` | Disabled | Movie play count since January 1st |
-| `sensor.tautulli_extended_series_streams_7_days` | `int` | Disabled | Series episode play count over the last 7 days |
-| `sensor.tautulli_extended_series_streams_30_days` | `int` | Disabled | Series episode play count over the last 30 days |
-| `sensor.tautulli_extended_series_streams_1_year` | `int` | Disabled | Series episode play count over the last 365 days |
-| `sensor.tautulli_extended_series_streams_this_year` | `int` | Disabled | Series episode play count since January 1st |
+| Name | Entity ID | Type | Default | Description |
+|---|---|---|---|---|
+| Total Movies | `sensor.tautulli_extended_total_movies` | `int` | Enabled | Total movies across all movie libraries |
+| Total TV Shows | `sensor.tautulli_extended_total_tv_shows` | `int` | Enabled | Total TV shows (not seasons or episodes) |
+| Active Streams | `sensor.tautulli_extended_active_streams` | `int` | Enabled | Number of currently active streams |
+| Active Stream Type | `sensor.tautulli_extended_active_stream_type` | `string` | Enabled | Movie, TV Show, Mixed, or Idle |
+| Streams (7 Days) | `sensor.tautulli_extended_streams_7_days` | `int` | Enabled | Total play count over the last 7 days |
+| Streams (30 Days) | `sensor.tautulli_extended_streams_30_days` | `int` | Enabled | Total play count over the last 30 days |
+| Streams (1 Year) | `sensor.tautulli_extended_streams_1_year` | `int` | Enabled | Total play count over the last 365 days |
+| Streams (This Year) | `sensor.tautulli_extended_streams_this_year` | `int` | Enabled | Total play count since January 1st |
+| Movie Streams (7 Days) | `sensor.tautulli_extended_movie_streams_7_days` | `int` | Disabled | Movie play count over the last 7 days |
+| Movie Streams (30 Days) | `sensor.tautulli_extended_movie_streams_30_days` | `int` | Disabled | Movie play count over the last 30 days |
+| Movie Streams (1 Year) | `sensor.tautulli_extended_movie_streams_1_year` | `int` | Disabled | Movie play count over the last 365 days |
+| Movie Streams (This Year) | `sensor.tautulli_extended_movie_streams_this_year` | `int` | Disabled | Movie play count since January 1st |
+| Series Streams (7 Days) | `sensor.tautulli_extended_series_streams_7_days` | `int` | Disabled | Series episode play count over the last 7 days |
+| Series Streams (30 Days) | `sensor.tautulli_extended_series_streams_30_days` | `int` | Disabled | Series episode play count over the last 30 days |
+| Series Streams (1 Year) | `sensor.tautulli_extended_series_streams_1_year` | `int` | Disabled | Series episode play count over the last 365 days |
+| Series Streams (This Year) | `sensor.tautulli_extended_series_streams_this_year` | `int` | Disabled | Series episode play count since January 1st |
 
-The entity IDs above are for new installs. An install made with an older version can show `sensor.tautulli_…` without `extended`.
+The entity IDs above are for a new install with English names. The ID is made when a sensor is first created, so it follows the language that was chosen then, and it does not change later. An install made with an older version can show `sensor.tautulli_…` without `extended`.
 
 Disabled sensors can be enabled individually in **Settings → Devices & Services → Tautulli Extended → entities**.
 

@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest a new sensor, setting or improvement
+labels: [enhancement]
+assignees: [macokay]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to see or do?
+    validations:
+      required: true
+  - type: textarea
+    id: values
+    attributes:
+      label: Data involved
+      description: Which value or setting on the device or service, and where you see it today.

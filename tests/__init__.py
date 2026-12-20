@@ -1,1 +1,1 @@
-"""Tests for the tautulli_extended integration."""
+"""Tests for the Tautulli Extended integration."""
