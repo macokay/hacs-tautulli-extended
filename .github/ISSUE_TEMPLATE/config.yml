@@ -1,1 +1,5 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/macokay/hacs-tautulli-extended/discussions
+    about: Ask how to set things up or share what works for you.

@@ -1,21 +1,17 @@
-# Secrets
+*.*~
+*.pyc
+__pycache__/
 .env
 .env.*
 !.env.example
+!.env.local.example
 *.key
 *.pem
 credentials*
-# OS
 .DS_Store
-**/.DS_Store
-Thumbs.db
-# Claude Code
-.claude/
-CLAUDE.md
-# Python
-__pycache__/
-*.pyc
+config.json
 .pytest_cache/
-htmlcov/
-.coverage
+.ruff_cache/
 .venv/
+CLAUDE.md
+.claude/

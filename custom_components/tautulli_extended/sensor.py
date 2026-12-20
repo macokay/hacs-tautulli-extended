@@ -36,7 +36,7 @@ def _compute_stats(categories: list, daily: list) -> dict:
     year_start = f"{dt_util.now().year}-01-01"
     this_year_total = 0
     this_year_daily: dict = {}
-    for date_str, total in zip(categories, daily):
+    for date_str, total in zip(categories, daily, strict=True):
         if date_str >= year_start:
             this_year_total += total
             this_year_daily[date_str] = total
@@ -46,9 +46,9 @@ def _compute_stats(categories: list, daily: list) -> dict:
         "total_30d": sum(daily[-30:]) if len(daily) >= 30 else sum(daily),
         "total_7d": sum(daily[-7:]) if len(daily) >= 7 else sum(daily),
         "total_this_year": this_year_total,
-        "daily_365d": dict(zip(categories, daily)),
-        "daily_30d": dict(zip(categories[-30:], daily[-30:])),
-        "daily_7d": dict(zip(categories[-7:], daily[-7:])),
+        "daily_365d": dict(zip(categories, daily, strict=True)),
+        "daily_30d": dict(zip(categories[-30:], daily[-30:], strict=True)),
+        "daily_7d": dict(zip(categories[-7:], daily[-7:], strict=True)),
         "daily_this_year": this_year_daily,
     }
 
