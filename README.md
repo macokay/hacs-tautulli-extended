@@ -147,7 +147,7 @@ Libraries and active streams are fetched every 60 seconds. The year of play hist
 ## Known Limitations
 
 - Library counts update when Tautulli scans libraries — not instantly when new media is added
-- Play counts update every 15 minutes, not every minute
+- Play counts update every 15 minutes, not every minute. Around midnight the 7-day, 30-day and this-year totals can still describe the previous day for up to 15 minutes
 - Play counts depend on Tautulli's recorded history — if Tautulli was recently installed, historical data may be incomplete
 
 ---
