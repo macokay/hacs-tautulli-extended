@@ -39,7 +39,8 @@
 - Library counts persist via cache when Plex is offline — sensors won't drop to zero
 - GUI config flow — no YAML needed
 - Danish and English translations
-- 60-second update interval for near-real-time stream monitoring
+- Reconfigure the URL or API key later without removing the integration
+- Streams and libraries update every 60 seconds; play history every 15 minutes
 
 ---
 
@@ -47,7 +48,7 @@
 
 | Requirement | Version / Details |
 |---|---|
-| Home Assistant | 2023.1 or newer |
+| Home Assistant | 2024.11 or newer |
 | Tautulli | Running instance with API access enabled |
 | Tautulli API key | Found in **Tautulli → Settings → Web Interface → API key** |
 
@@ -84,6 +85,12 @@
 
 The integration tests the connection against the Tautulli API before saving.
 
+To change the URL or API key later, open the integration under **Settings → Devices & Services**, choose the three-dot menu (⋮) and **Reconfigure**. Leave the API key empty to keep the current one. The sensors keep their history.
+
+### Compared with the built-in Tautulli integration
+
+Home Assistant's own Tautulli integration reports live activity, bandwidth, top users and details per stream. Tautulli Extended adds library totals and play counts over 7 days, 30 days, one year and this year, with a daily breakdown. They can run side by side.
+
 ---
 
 ## Data
@@ -92,22 +99,24 @@ The integration tests the connection against the Tautulli API before saving.
 
 | Entity | Type | Default | Description |
 |---|---|---|---|
-| `sensor.tautulli_total_movies` | `int` | Enabled | Total movies across all movie libraries |
-| `sensor.tautulli_total_tv_shows` | `int` | Enabled | Total TV shows (not seasons or episodes) |
-| `sensor.tautulli_active_streams` | `int` | Enabled | Number of currently active streams |
-| `sensor.tautulli_active_stream_type` | `string` | Enabled | Movie, TV Show, Mixed, or Idle |
-| `sensor.tautulli_streams_7_days` | `int` | Enabled | Total play count over the last 7 days |
-| `sensor.tautulli_streams_30_days` | `int` | Enabled | Total play count over the last 30 days |
-| `sensor.tautulli_streams_1_year` | `int` | Enabled | Total play count over the last 365 days |
-| `sensor.tautulli_streams_this_year` | `int` | Enabled | Total play count since January 1st |
-| `sensor.tautulli_movie_streams_7_days` | `int` | Disabled | Movie play count over the last 7 days |
-| `sensor.tautulli_movie_streams_30_days` | `int` | Disabled | Movie play count over the last 30 days |
-| `sensor.tautulli_movie_streams_1_year` | `int` | Disabled | Movie play count over the last 365 days |
-| `sensor.tautulli_movie_streams_this_year` | `int` | Disabled | Movie play count since January 1st |
-| `sensor.tautulli_series_streams_7_days` | `int` | Disabled | Series episode play count over the last 7 days |
-| `sensor.tautulli_series_streams_30_days` | `int` | Disabled | Series episode play count over the last 30 days |
-| `sensor.tautulli_series_streams_1_year` | `int` | Disabled | Series episode play count over the last 365 days |
-| `sensor.tautulli_series_streams_this_year` | `int` | Disabled | Series episode play count since January 1st |
+| `sensor.tautulli_extended_total_movies` | `int` | Enabled | Total movies across all movie libraries |
+| `sensor.tautulli_extended_total_tv_shows` | `int` | Enabled | Total TV shows (not seasons or episodes) |
+| `sensor.tautulli_extended_active_streams` | `int` | Enabled | Number of currently active streams |
+| `sensor.tautulli_extended_active_stream_type` | `string` | Enabled | Movie, TV Show, Mixed, or Idle |
+| `sensor.tautulli_extended_streams_7_days` | `int` | Enabled | Total play count over the last 7 days |
+| `sensor.tautulli_extended_streams_30_days` | `int` | Enabled | Total play count over the last 30 days |
+| `sensor.tautulli_extended_streams_1_year` | `int` | Enabled | Total play count over the last 365 days |
+| `sensor.tautulli_extended_streams_this_year` | `int` | Enabled | Total play count since January 1st |
+| `sensor.tautulli_extended_movie_streams_7_days` | `int` | Disabled | Movie play count over the last 7 days |
+| `sensor.tautulli_extended_movie_streams_30_days` | `int` | Disabled | Movie play count over the last 30 days |
+| `sensor.tautulli_extended_movie_streams_1_year` | `int` | Disabled | Movie play count over the last 365 days |
+| `sensor.tautulli_extended_movie_streams_this_year` | `int` | Disabled | Movie play count since January 1st |
+| `sensor.tautulli_extended_series_streams_7_days` | `int` | Disabled | Series episode play count over the last 7 days |
+| `sensor.tautulli_extended_series_streams_30_days` | `int` | Disabled | Series episode play count over the last 30 days |
+| `sensor.tautulli_extended_series_streams_1_year` | `int` | Disabled | Series episode play count over the last 365 days |
+| `sensor.tautulli_extended_series_streams_this_year` | `int` | Disabled | Series episode play count since January 1st |
+
+The entity IDs above are for new installs. An install made with an older version can show `sensor.tautulli_…` without `extended`.
 
 Disabled sensors can be enabled individually in **Settings → Devices & Services → Tautulli Extended → entities**.
 
@@ -123,7 +132,7 @@ Disabled sensors can be enabled individually in **Settings → Devices & Service
 
 ### Update interval
 
-Data is fetched every 60 seconds.
+Libraries and active streams are fetched every 60 seconds. The year of play history behind the stream counts is fetched every 15 minutes, since it changes slowly.
 
 ---
 
@@ -138,6 +147,7 @@ Data is fetched every 60 seconds.
 ## Known Limitations
 
 - Library counts update when Tautulli scans libraries — not instantly when new media is added
+- Play counts update every 15 minutes, not every minute. Around midnight the 7-day, 30-day and this-year totals can still describe the previous day for up to 15 minutes
 - Play counts depend on Tautulli's recorded history — if Tautulli was recently installed, historical data may be incomplete
 
 ---

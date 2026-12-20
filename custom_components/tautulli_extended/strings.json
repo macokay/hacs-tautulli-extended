@@ -8,10 +8,19 @@
           "url": "Tautulli URL",
           "api_key": "API Key"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Tautulli Extended",
+        "description": "Change the Tautulli URL or API key. Leave the API key empty to keep the current one.",
+        "data": {
+          "url": "Tautulli URL",
+          "api_key": "API Key"
+        }
       }
     },
     "abort": {
-      "already_configured": "This Tautulli server is already configured."
+      "already_configured": "This Tautulli server is already configured.",
+      "reconfigure_successful": "Reconfiguration successful."
     },
     "error": {
       "cannot_connect": "Could not connect to Tautulli. Check URL and API key."
