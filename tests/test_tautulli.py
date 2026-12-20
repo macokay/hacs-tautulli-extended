@@ -1,0 +1,311 @@
+"""Setup, reconfiguration and polling of the Tautulli Extended integration."""
+
+from datetime import timedelta
+from pathlib import Path
+
+from homeassistant.config_entries import SOURCE_RECONFIGURE, ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity_platform import async_get_platforms
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.tautulli_extended.const import CONF_API_KEY, CONF_URL, DOMAIN
+
+URL = "http://tautulli.test:8181"
+OTHER_URL = "http://other.test:8181"
+KEY = "old-key"
+NEW_KEY = "new-key"
+
+LIBRARIES = [
+    {"section_type": "movie", "section_name": "Film", "count": "10"},
+    {"section_type": "show", "section_name": "Serier", "count": "3"},
+]
+ACTIVITY = {"stream_count": "0", "sessions": []}
+PLAYS = {
+    "categories": [f"2026-12-{day:02d}" for day in range(1, 11)],
+    "series": [
+        {"name": "Movies", "data": [1] * 10},
+        {"name": "TV", "data": [2] * 10},
+        {"name": "Total", "data": [3] * 10},
+    ],
+}
+
+
+def ok(data):
+    return {"response": {"result": "success", "data": data}}
+
+
+def mock_tautulli(aioclient_mock, url=URL, key=KEY):
+    """Answer every command the integration sends to this Tautulli."""
+    commands = {
+        "get_tautulli_info": {},
+        "get_libraries": LIBRARIES,
+        "get_activity": ACTIVITY,
+    }
+    for cmd, data in commands.items():
+        aioclient_mock.get(
+            f"{url}/api/v2", params={"apikey": key, "cmd": cmd}, json=ok(data)
+        )
+    aioclient_mock.get(
+        f"{url}/api/v2",
+        params={"apikey": key, "cmd": "get_plays_by_date", "time_range": "365"},
+        json=ok(PLAYS),
+    )
+
+
+def plays_calls(aioclient_mock):
+    return sum(
+        "cmd=get_plays_by_date" in str(call[1]) for call in aioclient_mock.mock_calls
+    )
+
+
+def make_entry(hass: HomeAssistant, url=URL, key=KEY):
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={CONF_URL: url, CONF_API_KEY: key}, unique_id=url
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def setup(hass, entry):
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+def entity_ids(hass, entry):
+    registry = er.async_get(hass)
+    return {
+        e.unique_id: e.entity_id
+        for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+    }
+
+
+async def start_reconfigure(hass, entry):
+    return await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id},
+    )
+
+
+# --- setup ---
+
+
+async def test_setup_creates_the_sensors(hass, aioclient_mock):
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+
+    assert entry.state is ConfigEntryState.LOADED
+    ids = entity_ids(hass, entry)
+    assert hass.states.get(ids[f"{entry.entry_id}_total_movies"]).state == "10"
+    assert hass.states.get(ids[f"{entry.entry_id}_total_shows"]).state == "3"
+    assert hass.states.get(ids[f"{entry.entry_id}_streams_30d"]).state == "30"
+
+
+async def test_new_installs_get_the_entity_ids_the_readme_lists(hass, aioclient_mock):
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+
+    assert entity_ids(hass, entry)[f"{entry.entry_id}_total_movies"] == (
+        "sensor.tautulli_extended_total_movies"
+    )
+
+
+async def test_readme_lists_every_entity_id(hass, aioclient_mock):
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+
+    readme = (Path(__file__).parent.parent / "README.md").read_text()
+    missing = [e for e in entity_ids(hass, entry).values() if f"`{e}`" not in readme]
+    assert missing == []
+    assert len(entity_ids(hass, entry)) == 16
+
+
+# --- play history is fetched less often ---
+
+
+async def test_play_history_is_fetched_every_15_minutes(hass, aioclient_mock, freezer):
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+    coordinator = _coordinator(hass, entry)
+    assert plays_calls(aioclient_mock) == 1
+
+    freezer.tick(timedelta(minutes=14))
+    await coordinator.async_refresh()
+    assert plays_calls(aioclient_mock) == 1  # still cached
+
+    freezer.tick(timedelta(minutes=1))
+    await coordinator.async_refresh()
+    assert plays_calls(aioclient_mock) == 2
+
+
+async def test_streams_and_libraries_are_fetched_on_every_update(
+    hass, aioclient_mock, freezer
+):
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+    coordinator = _coordinator(hass, entry)
+
+    def count(cmd):
+        return sum(f"cmd={cmd}" in str(call[1]) for call in aioclient_mock.mock_calls)
+
+    freezer.tick(timedelta(minutes=1))
+    await coordinator.async_refresh()
+    assert count("get_activity") == 2
+    assert count("get_libraries") == 2
+
+
+async def test_cached_history_keeps_the_counts(hass, aioclient_mock, freezer):
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+    coordinator = _coordinator(hass, entry)
+    entity = entity_ids(hass, entry)[f"{entry.entry_id}_streams_7d"]
+    before = hass.states.get(entity).state
+
+    freezer.tick(timedelta(minutes=5))
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert hass.states.get(entity).state == before == "21"
+
+
+def _coordinator(hass, entry):
+    """Find the coordinator behind the entry's sensors."""
+    entity_id = next(iter(entity_ids(hass, entry).values()))
+    platform = next(iter(async_get_platforms(hass, DOMAIN)))
+    return platform.entities[entity_id].coordinator
+
+
+# --- reconfigure ---
+
+
+async def test_reconfigure_to_a_new_url(hass, aioclient_mock):
+    mock_tautulli(aioclient_mock)
+    mock_tautulli(aioclient_mock, OTHER_URL, NEW_KEY)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+
+    result = await start_reconfigure(hass, entry)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: OTHER_URL + "/", CONF_API_KEY: NEW_KEY}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {CONF_URL: OTHER_URL, CONF_API_KEY: NEW_KEY}
+    assert entry.unique_id == OTHER_URL
+    assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_reconfigure_with_a_new_key_on_the_same_url(hass, aioclient_mock):
+    mock_tautulli(aioclient_mock)
+    mock_tautulli(aioclient_mock, URL, NEW_KEY)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+
+    result = await start_reconfigure(hass, entry)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: URL, CONF_API_KEY: NEW_KEY}
+    )
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_API_KEY] == NEW_KEY
+
+
+async def test_reconfigure_with_an_empty_key_keeps_the_old_one(hass, aioclient_mock):
+    mock_tautulli(aioclient_mock)
+    mock_tautulli(aioclient_mock, OTHER_URL, KEY)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+
+    result = await start_reconfigure(hass, entry)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: OTHER_URL}
+    )
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {CONF_URL: OTHER_URL, CONF_API_KEY: KEY}
+
+
+async def test_reconfigure_with_a_wrong_key_shows_an_error(hass, aioclient_mock):
+    mock_tautulli(aioclient_mock)
+    aioclient_mock.get(
+        f"{OTHER_URL}/api/v2",
+        params={"apikey": "wrong", "cmd": "get_tautulli_info"},
+        json={"response": {"result": "error", "message": "Invalid apikey"}},
+    )
+    entry = make_entry(hass)
+    await setup(hass, entry)
+
+    result = await start_reconfigure(hass, entry)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: OTHER_URL, CONF_API_KEY: "wrong"}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert entry.data == {CONF_URL: URL, CONF_API_KEY: KEY}
+
+
+async def test_reconfigure_to_a_url_that_is_already_set_up(hass, aioclient_mock):
+    mock_tautulli(aioclient_mock)
+    mock_tautulli(aioclient_mock, OTHER_URL, KEY)
+    entry = make_entry(hass)
+    other = make_entry(hass, OTHER_URL)
+    await setup(hass, entry)
+    assert other.state is ConfigEntryState.LOADED
+
+    result = await start_reconfigure(hass, entry)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: OTHER_URL}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert entry.data[CONF_URL] == URL
+
+
+async def test_reconfigure_keeps_the_entity_ids(hass, aioclient_mock):
+    mock_tautulli(aioclient_mock)
+    mock_tautulli(aioclient_mock, OTHER_URL, NEW_KEY)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+    before = entity_ids(hass, entry)
+    assert before
+
+    result = await start_reconfigure(hass, entry)
+    await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: OTHER_URL, CONF_API_KEY: NEW_KEY}
+    )
+    await hass.async_block_till_done()
+
+    assert entity_ids(hass, entry) == before
+    movies = before[f"{entry.entry_id}_total_movies"]
+    assert hass.states.get(movies).state == "10"
+
+
+# --- first setup still works ---
+
+
+async def test_user_flow_creates_an_entry(hass, aioclient_mock):
+    mock_tautulli(aioclient_mock)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: URL + "/", CONF_API_KEY: KEY}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {CONF_URL: URL, CONF_API_KEY: KEY}

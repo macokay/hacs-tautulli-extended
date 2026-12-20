@@ -8,10 +8,19 @@
           "url": "Tautulli URL",
           "api_key": "API-nøgle"
         }
+      },
+      "reconfigure": {
+        "title": "Genkonfigurér Tautulli Extended",
+        "description": "Skift Tautulli-URL eller API-nøgle. Lad API-nøglen stå tom for at beholde den nuværende.",
+        "data": {
+          "url": "Tautulli URL",
+          "api_key": "API-nøgle"
+        }
       }
     },
     "abort": {
-      "already_configured": "Denne Tautulli-server er allerede konfigureret."
+      "already_configured": "Denne Tautulli-server er allerede konfigureret.",
+      "reconfigure_successful": "Genkonfigurering gennemført."
     },
     "error": {
       "cannot_connect": "Kunne ikke oprette forbindelse til Tautulli. Tjek URL og API-nøgle."

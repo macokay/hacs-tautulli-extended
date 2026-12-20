@@ -19,7 +19,13 @@ from homeassistant.helpers.update_coordinator import (
 )
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_API_KEY, CONF_URL, DOMAIN, SCAN_INTERVAL_SECONDS
+from .const import (
+    CONF_API_KEY,
+    CONF_URL,
+    DOMAIN,
+    PLAYS_INTERVAL_SECONDS,
+    SCAN_INTERVAL_SECONDS,
+)
 
 _LOGGER = logging.getLogger(__name__)
 SCAN_INTERVAL = timedelta(seconds=SCAN_INTERVAL_SECONDS)
@@ -92,6 +98,8 @@ class TautulliCoordinator(DataUpdateCoordinator):
         self._api_key = api_key
         self._session = async_get_clientsession(hass)
         self._library_cache: dict = {}
+        self._plays: dict | None = None
+        self._plays_fetched = None
 
     async def _api_call(self, cmd: str, params: dict | None = None) -> dict:
         """Make a single API call to Tautulli."""
@@ -114,14 +122,28 @@ class TautulliCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self) -> dict:
         """Fetch latest data from the Tautulli API."""
+        # A year of play history changes slowly and is the heaviest call, so it
+        # is fetched every PLAYS_INTERVAL_SECONDS. Streams and libraries are
+        # fetched on every update.
+        now = dt_util.utcnow()
+        plays_due = (
+            self._plays is None
+            or self._plays_fetched is None
+            or now - self._plays_fetched >= timedelta(seconds=PLAYS_INTERVAL_SECONDS)
+        )
+        calls = [self._api_call("get_libraries"), self._api_call("get_activity")]
+        if plays_due:
+            calls.append(self._api_call("get_plays_by_date", {"time_range": "365"}))
         try:
-            libraries, activity, plays = await asyncio.gather(
-                self._api_call("get_libraries"),
-                self._api_call("get_activity"),
-                self._api_call("get_plays_by_date", {"time_range": "365"}),
-            )
+            fetched = await asyncio.gather(*calls)
         except (aiohttp.ClientError, TimeoutError) as err:
             raise UpdateFailed(f"Error communicating with Tautulli: {err}") from err
+
+        libraries, activity = fetched[0], fetched[1]
+        if plays_due:
+            self._plays = fetched[2]
+            self._plays_fetched = now
+        plays = self._plays
 
         # Libraries — build type map + fall back to cache when Plex is offline
         total_movies = 0

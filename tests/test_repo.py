@@ -1,0 +1,32 @@
+"""Checks that hold for every integration: manifest, hacs.json, translations and README."""
+
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+COMPONENT = ROOT / "custom_components" / "tautulli_extended"
+
+
+def load(path: Path) -> dict:
+    return json.loads(path.read_text())
+
+
+def keys(value, path=""):
+    if not isinstance(value, dict):
+        return {path}
+    return {key for k, v in value.items() for key in keys(v, f"{path}/{k}")}
+
+
+def test_manifest():
+    manifest = load(COMPONENT / "manifest.json")
+    assert manifest["domain"] == "tautulli_extended"
+    assert list(manifest)[:2] == ["domain", "name"]
+    assert list(manifest)[2:] == sorted(list(manifest)[2:])
+    assert load(ROOT / "hacs.json")["name"] == manifest["name"]
+
+
+def test_translations_match():
+    strings = load(COMPONENT / "strings.json")
+    for language in ("en", "da"):
+        translation = load(COMPONENT / "translations" / f"{language}.json")
+        assert keys(translation) == keys(strings), language

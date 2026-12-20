@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Added
+- Reconfigure: change the Tautulli URL or API key from the integration card. An empty API key keeps the current one, and the sensors keep their history
+- Tests and a workflow that runs them
+
+### Changed
+- The year of play history is fetched every 15 minutes instead of every minute. Streams and libraries still update every 60 seconds
+- Minimum Home Assistant version is now 2024.11 (needed for reconfigure)
+- README: entity IDs match what a new install gets, and the page explains how this differs from the built-in Tautulli integration
+
+---
+
 ## [1.1.1] - 2026-04-09
 
 ### Changed
