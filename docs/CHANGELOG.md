@@ -10,9 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 - Reconfigure: change the Tautulli URL or API key from the integration card. An empty API key keeps the current one, and the sensors keep their history
+- Choose Danish or English for the entity names when you add the integration, and change it later under Reconfigure. An existing install keeps its English names until you change it
 - Tests and a workflow that runs them
 
 ### Changed
+- The device manufacturer is "Mac O Kay" instead of "macokay"
+- The sensor names come from `strings.json` and the translation files, so they can be translated and read the same in both languages
 - The year of play history is fetched every 15 minutes instead of every minute, so the 7-day, 30-day and this-year totals can lag by up to 15 minutes around midnight. Streams and libraries still update every 60 seconds
 - Minimum Home Assistant version is now 2024.11 (needed for reconfigure)
 - README: entity IDs match what a new install gets, and the page explains how this differs from the built-in Tautulli integration

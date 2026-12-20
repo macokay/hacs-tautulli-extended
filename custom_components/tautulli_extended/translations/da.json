@@ -6,7 +6,8 @@
         "description": "Indtast din Tautulli server-URL og API-nøgle.",
         "data": {
           "url": "Tautulli URL",
-          "api_key": "API-nøgle"
+          "api_key": "API-nøgle",
+          "language": "Sprog til navne på entiteter"
         }
       },
       "reconfigure": {
@@ -14,7 +15,8 @@
         "description": "Skift Tautulli-URL eller API-nøgle. Lad API-nøglen stå tom for at beholde den nuværende.",
         "data": {
           "url": "Tautulli URL",
-          "api_key": "API-nøgle"
+          "api_key": "API-nøgle",
+          "language": "Sprog til navne på entiteter"
         }
       }
     },
@@ -24,6 +26,58 @@
     },
     "error": {
       "cannot_connect": "Kunne ikke oprette forbindelse til Tautulli. Tjek URL og API-nøgle."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "total_movies": {
+        "name": "Film i alt"
+      },
+      "total_shows": {
+        "name": "Serier i alt"
+      },
+      "active_streams": {
+        "name": "Aktive streams"
+      },
+      "active_stream_type": {
+        "name": "Type af aktiv stream"
+      },
+      "streams_7d": {
+        "name": "Afspilninger (7 dage)"
+      },
+      "streams_30d": {
+        "name": "Afspilninger (30 dage)"
+      },
+      "streams_365d": {
+        "name": "Afspilninger (1 år)"
+      },
+      "streams_this_year": {
+        "name": "Afspilninger (i år)"
+      },
+      "movie_streams_7d": {
+        "name": "Filmafspilninger (7 dage)"
+      },
+      "movie_streams_30d": {
+        "name": "Filmafspilninger (30 dage)"
+      },
+      "movie_streams_365d": {
+        "name": "Filmafspilninger (1 år)"
+      },
+      "movie_streams_this_year": {
+        "name": "Filmafspilninger (i år)"
+      },
+      "episode_streams_7d": {
+        "name": "Serieafspilninger (7 dage)"
+      },
+      "episode_streams_30d": {
+        "name": "Serieafspilninger (30 dage)"
+      },
+      "episode_streams_365d": {
+        "name": "Serieafspilninger (1 år)"
+      },
+      "episode_streams_this_year": {
+        "name": "Serieafspilninger (i år)"
+      }
     }
   }
 }

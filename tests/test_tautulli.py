@@ -6,11 +6,17 @@ from pathlib import Path
 from homeassistant.config_entries import SOURCE_RECONFIGURE, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import async_get_platforms
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.tautulli_extended.const import CONF_API_KEY, CONF_URL, DOMAIN
+from custom_components.tautulli_extended.const import (
+    CONF_API_KEY,
+    CONF_LANGUAGE,
+    CONF_URL,
+    DOMAIN,
+)
 
 URL = "http://tautulli.test:8181"
 OTHER_URL = "http://other.test:8181"
@@ -202,7 +208,11 @@ async def test_reconfigure_to_a_new_url(hass, aioclient_mock):
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
-    assert entry.data == {CONF_URL: OTHER_URL, CONF_API_KEY: NEW_KEY}
+    assert entry.data == {
+        CONF_URL: OTHER_URL,
+        CONF_API_KEY: NEW_KEY,
+        CONF_LANGUAGE: "en",
+    }
     assert entry.unique_id == OTHER_URL
     assert entry.state is ConfigEntryState.LOADED
 
@@ -234,7 +244,7 @@ async def test_reconfigure_with_an_empty_key_keeps_the_old_one(hass, aioclient_m
     )
 
     assert result["reason"] == "reconfigure_successful"
-    assert entry.data == {CONF_URL: OTHER_URL, CONF_API_KEY: KEY}
+    assert entry.data == {CONF_URL: OTHER_URL, CONF_API_KEY: KEY, CONF_LANGUAGE: "en"}
 
 
 async def test_reconfigure_with_a_wrong_key_shows_an_error(hass, aioclient_mock):
@@ -308,4 +318,97 @@ async def test_user_flow_creates_an_entry(hass, aioclient_mock):
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == {CONF_URL: URL, CONF_API_KEY: KEY}
+    assert result["data"] == {CONF_URL: URL, CONF_API_KEY: KEY, CONF_LANGUAGE: "en"}
+
+
+# --- names, language and maker ---
+
+
+def friendly_names(hass, entry):
+    return {
+        unique_id: hass.states.get(entity_id).attributes["friendly_name"]
+        for unique_id, entity_id in entity_ids(hass, entry).items()
+        if hass.states.get(entity_id)
+    }
+
+
+async def test_an_entry_without_a_language_keeps_the_english_names(
+    hass, aioclient_mock
+):
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)  # made before the language choice existed
+    await setup(hass, entry)
+
+    names = friendly_names(hass, entry)
+    assert names[f"{entry.entry_id}_total_movies"] == "Tautulli Extended Total Movies"
+    assert names[f"{entry.entry_id}_streams_7d"] == "Tautulli Extended Streams (7 Days)"
+
+
+async def test_danish_names(hass, aioclient_mock):
+    mock_tautulli(aioclient_mock)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_URL: URL, CONF_API_KEY: KEY, CONF_LANGUAGE: "da"},
+        unique_id=URL,
+    )
+    entry.add_to_hass(hass)
+    await setup(hass, entry)
+
+    names = friendly_names(hass, entry)
+    assert names[f"{entry.entry_id}_total_movies"] == "Tautulli Extended Film i alt"
+    assert (
+        names[f"{entry.entry_id}_streams_30d"]
+        == "Tautulli Extended Afspilninger (30 dage)"
+    )
+
+
+async def test_reconfigure_changes_the_language_but_not_the_entity_ids(
+    hass, aioclient_mock
+):
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+    ids = entity_ids(hass, entry)
+
+    result = await start_reconfigure(hass, entry)
+    await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: URL, CONF_LANGUAGE: "da"}
+    )
+    await hass.async_block_till_done()
+
+    assert entry.data[CONF_LANGUAGE] == "da"
+    assert entity_ids(hass, entry) == ids
+    assert friendly_names(hass, entry)[f"{entry.entry_id}_total_movies"] == (
+        "Tautulli Extended Film i alt"
+    )
+
+
+async def test_new_setup_preselects_the_language_of_home_assistant(
+    hass, aioclient_mock
+):
+    hass.config.language = "da"
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    default = next(
+        key.default() for key in result["data_schema"].schema if key == CONF_LANGUAGE
+    )
+    assert default == "da"
+
+    hass.config.language = "de"  # not supported: English
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    default = next(
+        key.default() for key in result["data_schema"].schema if key == CONF_LANGUAGE
+    )
+    assert default == "en"
+
+
+async def test_the_device_is_made_by_mac_o_kay(hass, aioclient_mock):
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert [d.manufacturer for d in devices] == ["Mac O Kay"]

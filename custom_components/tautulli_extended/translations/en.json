@@ -6,7 +6,8 @@
         "description": "Enter your Tautulli server URL and API key.",
         "data": {
           "url": "Tautulli URL",
-          "api_key": "API Key"
+          "api_key": "API Key",
+          "language": "Language of entity names"
         }
       },
       "reconfigure": {
@@ -14,7 +15,8 @@
         "description": "Change the Tautulli URL or API key. Leave the API key empty to keep the current one.",
         "data": {
           "url": "Tautulli URL",
-          "api_key": "API Key"
+          "api_key": "API Key",
+          "language": "Language of entity names"
         }
       }
     },
@@ -24,6 +26,58 @@
     },
     "error": {
       "cannot_connect": "Could not connect to Tautulli. Check URL and API key."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "total_movies": {
+        "name": "Total Movies"
+      },
+      "total_shows": {
+        "name": "Total TV Shows"
+      },
+      "active_streams": {
+        "name": "Active Streams"
+      },
+      "active_stream_type": {
+        "name": "Active Stream Type"
+      },
+      "streams_7d": {
+        "name": "Streams (7 Days)"
+      },
+      "streams_30d": {
+        "name": "Streams (30 Days)"
+      },
+      "streams_365d": {
+        "name": "Streams (1 Year)"
+      },
+      "streams_this_year": {
+        "name": "Streams (This Year)"
+      },
+      "movie_streams_7d": {
+        "name": "Movie Streams (7 Days)"
+      },
+      "movie_streams_30d": {
+        "name": "Movie Streams (30 Days)"
+      },
+      "movie_streams_365d": {
+        "name": "Movie Streams (1 Year)"
+      },
+      "movie_streams_this_year": {
+        "name": "Movie Streams (This Year)"
+      },
+      "episode_streams_7d": {
+        "name": "Series Streams (7 Days)"
+      },
+      "episode_streams_30d": {
+        "name": "Series Streams (30 Days)"
+      },
+      "episode_streams_365d": {
+        "name": "Series Streams (1 Year)"
+      },
+      "episode_streams_this_year": {
+        "name": "Series Streams (This Year)"
+      }
     }
   }
 }
