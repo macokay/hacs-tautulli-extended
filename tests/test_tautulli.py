@@ -445,3 +445,19 @@ async def test_an_http_error_does_not_put_the_api_key_in_the_log(
     assert not coordinator.last_update_success
     assert "HTTP 500" in caplog.text
     assert KEY not in caplog.text
+
+
+async def test_setup_is_retried_when_tautulli_is_down(hass, aioclient_mock):
+    for cmd in ("get_libraries", "get_activity"):
+        aioclient_mock.get(
+            f"{URL}/api/v2", params={"apikey": KEY, "cmd": cmd}, exc=TimeoutError
+        )
+    aioclient_mock.get(
+        f"{URL}/api/v2",
+        params={"apikey": KEY, "cmd": "get_plays_by_date", "time_range": "365"},
+        exc=TimeoutError,
+    )
+    entry = make_entry(hass)
+    await setup(hass, entry)
+
+    assert entry.state is ConfigEntryState.SETUP_RETRY

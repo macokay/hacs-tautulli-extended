@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- If Tautulli is down while Home Assistant starts, the integration now tries again by itself instead of staying without sensors until it is reloaded
+
 ### Security
 - An HTTP error from Tautulli no longer writes the request address, which contains the API key, to the Home Assistant log
 

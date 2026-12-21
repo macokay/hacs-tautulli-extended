@@ -20,8 +20,6 @@ from homeassistant.helpers.update_coordinator import (
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_API_KEY,
-    CONF_URL,
     DOMAIN,
     PLAYS_INTERVAL_SECONDS,
     SCAN_INTERVAL_SECONDS,
@@ -59,11 +57,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Tautulli Extended sensors from config entry."""
-    config = hass.data[DOMAIN][entry.entry_id]
-    coordinator = TautulliCoordinator(
-        hass, config[CONF_URL], config[CONF_API_KEY], config["names"]
-    )
-    await coordinator.async_config_entry_first_refresh()
+    coordinator: TautulliCoordinator = hass.data[DOMAIN][entry.entry_id]
 
     async_add_entities(
         [
@@ -91,14 +85,12 @@ async def async_setup_entry(
 class TautulliCoordinator(DataUpdateCoordinator):
     """Coordinator that fetches data from the Tautulli API."""
 
-    def __init__(
-        self, hass: HomeAssistant, url: str, api_key: str, names: dict[str, str]
-    ) -> None:
+    def __init__(self, hass: HomeAssistant, url: str, api_key: str) -> None:
         """Initialize the coordinator."""
         super().__init__(
             hass, _LOGGER, name="Tautulli Extended", update_interval=SCAN_INTERVAL
         )
-        self.names = names
+        self.names: dict[str, str] = {}
         self._url = url
         self._api_key = api_key
         self._session = async_get_clientsession(hass)

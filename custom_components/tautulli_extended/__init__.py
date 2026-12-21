@@ -5,22 +5,23 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.translation import async_get_translations
 
 from .const import CONF_API_KEY, CONF_LANGUAGE, CONF_URL, DOMAIN, LEGACY_LANGUAGE
+from .sensor import TautulliCoordinator
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Tautulli Extended from a config entry."""
     hass.data.setdefault(DOMAIN, {})
-    names = await async_get_translations(
+    coordinator = TautulliCoordinator(
+        hass, entry.data[CONF_URL], entry.data[CONF_API_KEY]
+    )
+    await coordinator.async_config_entry_first_refresh()
+    coordinator.names = await async_get_translations(
         hass,
         entry.data.get(CONF_LANGUAGE, LEGACY_LANGUAGE),
         "entity",
         [DOMAIN],
     )
-    hass.data[DOMAIN][entry.entry_id] = {
-        CONF_URL: entry.data[CONF_URL],
-        CONF_API_KEY: entry.data[CONF_API_KEY],
-        "names": names,
-    }
+    hass.data[DOMAIN][entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, ["sensor"])
     return True
 
