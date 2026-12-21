@@ -42,3 +42,14 @@ def test_readme_lists_every_entity():
         if "{" not in item["name"] and f"| {item['name'].lower()} |" not in readme
     ]
     assert missing == []
+
+
+def test_brand_folder_holds_only_images_home_assistant_uses():
+    """The Marketplace catalog rejects any other file in the folder."""
+    allowed = {
+        f"{prefix}{kind}{scale}.png"
+        for prefix in ("", "dark_")
+        for kind in ("icon", "logo")
+        for scale in ("", "@2x")
+    }
+    assert {p.name for p in (COMPONENT / "brand").iterdir()} <= allowed
