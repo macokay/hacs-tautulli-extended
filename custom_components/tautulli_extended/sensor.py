@@ -20,8 +20,6 @@ from homeassistant.helpers.update_coordinator import (
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_API_KEY,
-    CONF_URL,
     DOMAIN,
     PLAYS_INTERVAL_SECONDS,
     SCAN_INTERVAL_SECONDS,
@@ -53,17 +51,53 @@ def _compute_stats(categories: list, daily: list) -> dict:
     }
 
 
+def _number(value) -> int | None:
+    """Tautulli sends numbers as text, and empty text when there is none."""
+    return int(value) if str(value or "").isdigit() else None
+
+
+def _describe(item: dict) -> dict:
+    """Turn a recently added item into a state and its attributes.
+
+    Plex groups new series content, so the item can be an episode, a season or a
+    whole series.
+    """
+    media_type = item.get("media_type")
+    title = item.get("title") or "Unknown"
+    show = season = episode = None
+    if media_type == "episode":
+        show = item.get("grandparent_title")
+        season = _number(item.get("parent_media_index"))
+        episode = _number(item.get("media_index"))
+        name = f"{show} - {title}"
+        if season is not None and episode is not None:
+            name = f"{show} - S{season:02}E{episode:02}"
+    elif media_type == "season":
+        show = item.get("parent_title")
+        season = _number(item.get("media_index"))
+        name = f"{show} - {title}"
+    else:
+        name = title
+    added = _number(item.get("added_at"))
+    attributes = {
+        "title": title,
+        "year": _number(item.get("year")),
+        "added_at": dt_util.utc_from_timestamp(added).isoformat() if added else None,
+        "media_type": media_type,
+    }
+    if show:
+        attributes |= {"show": show, "season": season, "episode": episode}
+    # A state can hold at most 255 characters
+    return {"state": name[:255], "attributes": attributes}
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Tautulli Extended sensors from config entry."""
-    config = hass.data[DOMAIN][entry.entry_id]
-    coordinator = TautulliCoordinator(
-        hass, config[CONF_URL], config[CONF_API_KEY], config["names"]
-    )
-    await coordinator.async_config_entry_first_refresh()
+    coordinator: TautulliCoordinator = hass.data[DOMAIN][entry.entry_id]
 
     async_add_entities(
         [
@@ -84,6 +118,9 @@ async def async_setup_entry(
             TautulliSeriesStreams30dSensor(coordinator, entry),
             TautulliSeriesStreams365dSensor(coordinator, entry),
             TautulliSeriesStreamsThisYearSensor(coordinator, entry),
+            # Recently added (disabled by default)
+            TautulliLatestMovieSensor(coordinator, entry),
+            TautulliLatestSeriesSensor(coordinator, entry),
         ]
     )
 
@@ -91,20 +128,20 @@ async def async_setup_entry(
 class TautulliCoordinator(DataUpdateCoordinator):
     """Coordinator that fetches data from the Tautulli API."""
 
-    def __init__(
-        self, hass: HomeAssistant, url: str, api_key: str, names: dict[str, str]
-    ) -> None:
+    def __init__(self, hass: HomeAssistant, url: str, api_key: str) -> None:
         """Initialize the coordinator."""
         super().__init__(
             hass, _LOGGER, name="Tautulli Extended", update_interval=SCAN_INTERVAL
         )
-        self.names = names
+        self.names: dict[str, str] = {}
         self._url = url
         self._api_key = api_key
         self._session = async_get_clientsession(hass)
         self._library_cache: dict = {}
         self._plays: dict | None = None
         self._plays_fetched = None
+        self._plays_date = None
+        self._latest: dict[str, dict | None] = {"movie": None, "series": None}
 
     async def _api_call(self, cmd: str, params: dict | None = None) -> dict:
         """Make a single API call to Tautulli."""
@@ -125,29 +162,64 @@ class TautulliCoordinator(DataUpdateCoordinator):
             )
         return data["response"]["data"]
 
+    async def _latest_added(self, media_type: str) -> dict | None:
+        """Return the newest item of this type in Plex, or None if unavailable.
+
+        Tautulli asks Plex for this, so it can fail or come back empty while Plex
+        is offline. That must not make the other sensors unavailable.
+        """
+        try:
+            data = await self._api_call(
+                "get_recently_added", {"count": "1", "media_type": media_type}
+            )
+        except (aiohttp.ClientError, TimeoutError, ValueError, UpdateFailed) as err:
+            _LOGGER.debug(
+                "Could not fetch the latest %s: %s", media_type, type(err).__name__
+            )
+            return None
+        items = data.get("recently_added") or []
+        return _describe(items[0]) if items else None
+
     async def _async_update_data(self) -> dict:
         """Fetch latest data from the Tautulli API."""
         # A year of play history changes slowly and is the heaviest call, so it
-        # is fetched every PLAYS_INTERVAL_SECONDS. Streams and libraries are
-        # fetched on every update.
+        # is fetched every PLAYS_INTERVAL_SECONDS, and at once when the date
+        # changes, so the totals never describe the previous day. What was added
+        # recently follows the same pace. Streams and libraries are fetched on
+        # every update.
         now = dt_util.utcnow()
+        today = dt_util.now().date()
         plays_due = (
             self._plays is None
             or self._plays_fetched is None
+            or self._plays_date != today
             or now - self._plays_fetched >= timedelta(seconds=PLAYS_INTERVAL_SECONDS)
         )
         calls = [self._api_call("get_libraries"), self._api_call("get_activity")]
         if plays_due:
             calls.append(self._api_call("get_plays_by_date", {"time_range": "365"}))
+            calls.append(self._latest_added("movie"))
+            calls.append(self._latest_added("show"))
         try:
             fetched = await asyncio.gather(*calls)
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise UpdateFailed(f"Error communicating with Tautulli: {err}") from err
+            # The text of an aiohttp error holds the URL, and the URL holds the API key
+            reason = (
+                f"HTTP {err.status}"
+                if isinstance(err, aiohttp.ClientResponseError)
+                else type(err).__name__
+            )
+            raise UpdateFailed(f"Error communicating with Tautulli: {reason}") from None
 
         libraries, activity = fetched[0], fetched[1]
         if plays_due:
             self._plays = fetched[2]
             self._plays_fetched = now
+            self._plays_date = today
+            for kind, item in (("movie", fetched[3]), ("series", fetched[4])):
+                # Keep the last known item while Plex cannot be reached
+                if item:
+                    self._latest[kind] = item
         plays = self._plays
 
         # Libraries — build type map + fall back to cache when Plex is offline
@@ -262,6 +334,8 @@ class TautulliCoordinator(DataUpdateCoordinator):
             "episode_streams_30d": ep["total_30d"],
             "episode_streams_365d": ep["total_365d"],
             "episode_streams_this_year": ep["total_this_year"],
+            "latest_movie": self._latest["movie"],
+            "latest_series": self._latest["series"],
         }
 
 
@@ -515,3 +589,40 @@ class TautulliSeriesStreamsThisYearSensor(_OptionalStreamSensor):
     _attr_translation_key = "episode_streams_this_year"
     _attr_icon = "mdi:calendar-check"
     _data_key = "episode_streams_this_year"
+
+
+# --- Recently added (disabled by default) ---
+
+
+class _LatestSensor(TautulliBaseSensor):
+    """Base for the sensors showing what was added to Plex last."""
+
+    _attr_state_class = None
+    _attr_entity_registry_enabled_default = False
+    _data_key: str
+
+    def __init__(self, coordinator, entry):
+        super().__init__(coordinator, entry)
+        self._attr_unique_id = f"{entry.entry_id}_{self._data_key}"
+
+    @property
+    def native_value(self):
+        item = self.coordinator.data.get(self._data_key)
+        return item["state"] if item else None
+
+    @property
+    def extra_state_attributes(self):
+        item = self.coordinator.data.get(self._data_key)
+        return item["attributes"] if item else {}
+
+
+class TautulliLatestMovieSensor(_LatestSensor):
+    _attr_translation_key = "latest_movie"
+    _attr_icon = "mdi:movie-star"
+    _data_key = "latest_movie"
+
+
+class TautulliLatestSeriesSensor(_LatestSensor):
+    _attr_translation_key = "latest_series"
+    _attr_icon = "mdi:television-play"
+    _data_key = "latest_series"

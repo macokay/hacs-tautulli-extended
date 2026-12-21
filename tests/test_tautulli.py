@@ -3,13 +3,15 @@
 from datetime import timedelta
 from pathlib import Path
 
+from aiohttp import ClientResponseError, RequestInfo
 from homeassistant.config_entries import SOURCE_RECONFIGURE, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.entity_platform import async_get_platforms
+from multidict import CIMultiDict, CIMultiDictProxy
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from yarl import URL as YarlURL
 
 from custom_components.tautulli_extended.const import (
     CONF_API_KEY,
@@ -17,6 +19,7 @@ from custom_components.tautulli_extended.const import (
     CONF_URL,
     DOMAIN,
 )
+from custom_components.tautulli_extended.sensor import _describe
 
 URL = "http://tautulli.test:8181"
 OTHER_URL = "http://other.test:8181"
@@ -38,6 +41,39 @@ PLAYS = {
 }
 
 
+MOVIE = {
+    "media_type": "movie",
+    "title": "Arrival",
+    "year": "2016",
+    "added_at": "1796380200",
+}
+SEASON = {
+    "media_type": "season",
+    "title": "Season 2",
+    "parent_title": "Severance",
+    "media_index": "2",
+    "year": "",
+    "added_at": "1796380200",
+}
+EPISODE = {
+    "media_type": "episode",
+    "title": "Hello, Ms. Cobel",
+    "grandparent_title": "Severance",
+    "parent_media_index": "2",
+    "media_index": "1",
+    "added_at": "1796380200",
+}
+
+
+def recently_added(key, media_type):
+    return {
+        "apikey": key,
+        "cmd": "get_recently_added",
+        "count": "1",
+        "media_type": media_type,
+    }
+
+
 def ok(data):
     return {"response": {"result": "success", "data": data}}
 
@@ -49,6 +85,12 @@ def mock_tautulli(aioclient_mock, url=URL, key=KEY):
         "get_libraries": LIBRARIES,
         "get_activity": ACTIVITY,
     }
+    for media_type, item in (("movie", MOVIE), ("show", SEASON)):
+        aioclient_mock.get(
+            f"{url}/api/v2",
+            params=recently_added(key, media_type),
+            json=ok({"recently_added": [item]}),
+        )
     for cmd, data in commands.items():
         aioclient_mock.get(
             f"{url}/api/v2", params={"apikey": key, "cmd": cmd}, json=ok(data)
@@ -127,7 +169,7 @@ async def test_readme_lists_every_entity_id(hass, aioclient_mock):
     readme = (Path(__file__).parent.parent / "README.md").read_text()
     missing = [e for e in entity_ids(hass, entry).values() if f"`{e}`" not in readme]
     assert missing == []
-    assert len(entity_ids(hass, entry)) == 16
+    assert len(entity_ids(hass, entry)) == 18
 
 
 # --- play history is fetched less often ---
@@ -183,9 +225,7 @@ async def test_cached_history_keeps_the_counts(hass, aioclient_mock, freezer):
 
 def _coordinator(hass, entry):
     """Find the coordinator behind the entry's sensors."""
-    entity_id = next(iter(entity_ids(hass, entry).values()))
-    platform = next(iter(async_get_platforms(hass, DOMAIN)))
-    return platform.entities[entity_id].coordinator
+    return hass.data[DOMAIN][entry.entry_id]
 
 
 # --- reconfigure ---
@@ -412,3 +452,142 @@ async def test_the_device_is_made_by_mac_o_kay(hass, aioclient_mock):
 
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
     assert [d.manufacturer for d in devices] == ["Mac O Kay"]
+
+
+# --- errors ---
+
+
+async def test_an_http_error_does_not_put_the_api_key_in_the_log(
+    hass, aioclient_mock, caplog
+):
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+    coordinator = _coordinator(hass, entry)
+
+    url = YarlURL(f"{URL}/api/v2?apikey={KEY}&cmd=get_activity")
+    error = ClientResponseError(
+        RequestInfo(url, "GET", CIMultiDictProxy(CIMultiDict()), url),
+        (),
+        status=500,
+        message="Internal Server Error",
+    )
+    aioclient_mock.clear_requests()
+    for cmd in ("get_libraries", "get_activity"):
+        aioclient_mock.get(
+            f"{URL}/api/v2", params={"apikey": KEY, "cmd": cmd}, exc=error
+        )
+    await coordinator.async_refresh()
+
+    assert not coordinator.last_update_success
+    assert "HTTP 500" in caplog.text
+    assert KEY not in caplog.text
+
+
+async def test_setup_is_retried_when_tautulli_is_down(hass, aioclient_mock):
+    for cmd in ("get_libraries", "get_activity"):
+        aioclient_mock.get(
+            f"{URL}/api/v2", params={"apikey": KEY, "cmd": cmd}, exc=TimeoutError
+        )
+    aioclient_mock.get(
+        f"{URL}/api/v2",
+        params={"apikey": KEY, "cmd": "get_plays_by_date", "time_range": "365"},
+        exc=TimeoutError,
+    )
+    entry = make_entry(hass)
+    await setup(hass, entry)
+
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+# --- the date changes ---
+
+
+async def test_play_history_is_fetched_as_soon_as_the_date_changes(
+    hass, aioclient_mock, freezer
+):
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    freezer.move_to("2026-12-10 23:58:00+01:00")
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+    coordinator = _coordinator(hass, entry)
+
+    freezer.move_to("2026-12-10 23:59:00+01:00")
+    await coordinator.async_refresh()
+    assert plays_calls(aioclient_mock) == 1
+
+    freezer.move_to("2026-12-11 00:00:10+01:00")
+    await coordinator.async_refresh()
+    assert plays_calls(aioclient_mock) == 2
+
+    freezer.move_to("2026-12-11 00:01:10+01:00")
+    await coordinator.async_refresh()
+    assert plays_calls(aioclient_mock) == 2
+
+
+# --- recently added ---
+
+
+async def enable_latest(hass, entry):
+    """Enable the two sensors that are off by default and return their ids."""
+    registry = er.async_get(hass)
+    ids = entity_ids(hass, entry)
+    movie = ids[f"{entry.entry_id}_latest_movie"]
+    series = ids[f"{entry.entry_id}_latest_series"]
+    for entity_id in (movie, series):
+        assert registry.async_get(entity_id).disabled
+        registry.async_update_entity(entity_id, disabled_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    return movie, series
+
+
+async def test_latest_movie_and_series(hass, aioclient_mock):
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+    movie, series = await enable_latest(hass, entry)
+
+    state = hass.states.get(movie)
+    assert state.state == "Arrival"
+    assert state.attributes["year"] == 2016
+    assert state.attributes["added_at"] == "2026-12-04T10:30:00+00:00"
+    assert "show" not in state.attributes
+
+    state = hass.states.get(series)
+    assert state.state == "Severance - Season 2"
+    assert state.attributes["show"] == "Severance"
+    assert state.attributes["season"] == 2
+    assert state.attributes["year"] is None
+
+
+def test_an_episode_is_named_by_show_and_number():
+    assert _describe(EPISODE)["state"] == "Severance - S02E01"
+    assert _describe(EPISODE | {"media_index": ""})["state"] == (
+        "Severance - Hello, Ms. Cobel"
+    )
+
+
+async def test_plex_offline_keeps_the_other_sensors(hass, aioclient_mock, freezer):
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+    coordinator = _coordinator(hass, entry)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(
+        f"{URL}/api/v2",
+        params=recently_added(KEY, "movie"),
+        json=ok({"recently_added": []}),
+    )
+    aioclient_mock.get(
+        f"{URL}/api/v2", params=recently_added(KEY, "show"), exc=TimeoutError
+    )
+    mock_tautulli(aioclient_mock)
+    freezer.tick(timedelta(minutes=15))
+    await coordinator.async_refresh()
+
+    assert coordinator.last_update_success
+    assert coordinator.data["latest_movie"]["state"] == "Arrival"
+    assert coordinator.data["latest_series"]["state"] == "Severance - Season 2"

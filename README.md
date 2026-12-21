@@ -36,11 +36,12 @@
 - **Active stream type** — shows whether active streams are Movie, TV Show, Mixed, or Idle
 - **Streams last 7 days / 30 days / 1 year / this year** with daily breakdown (total)
 - **Movie streams** and **Series streams** broken out separately for each period (optional sensors, disabled by default)
+- **Latest movie** and **latest series** added to Plex (optional sensors, disabled by default)
 - Library counts persist via cache when Plex is offline — sensors won't drop to zero
 - GUI config flow — no YAML needed
 - Entity names in Danish or English, chosen when you add the integration or later under **Reconfigure**. The device is made by "Mac O Kay"
 - Reconfigure the URL or API key later without removing the integration
-- Streams and libraries update every 60 seconds; play history every 15 minutes
+- Streams and libraries update every 60 seconds; play history and recently added every 15 minutes, and at midnight
 
 ---
 
@@ -116,6 +117,8 @@ Home Assistant's own Tautulli integration reports live activity, bandwidth, top 
 | Series Streams (30 Days) | `sensor.tautulli_extended_series_streams_30_days` | `int` | Disabled | Series episode play count over the last 30 days |
 | Series Streams (1 Year) | `sensor.tautulli_extended_series_streams_1_year` | `int` | Disabled | Series episode play count over the last 365 days |
 | Series Streams (This Year) | `sensor.tautulli_extended_series_streams_this_year` | `int` | Disabled | Series episode play count since January 1st |
+| Latest Movie | `sensor.tautulli_extended_latest_movie` | `string` | Disabled | Title of the movie added to Plex last |
+| Latest Series | `sensor.tautulli_extended_latest_series` | `string` | Disabled | Series content added to Plex last: `Show - S01E02`, `Show - Season 2` or the series title, depending on how Plex groups it |
 
 The entity IDs above are for a new install with English names. The ID is made when a sensor is first created, so it follows the language that was chosen then, and it does not change later. An install made with an older version can show `sensor.tautulli_…` without `extended`.
 
@@ -130,10 +133,12 @@ Disabled sensors can be enabled individually in **Settings → Devices & Service
 | `episode_streams` | `active_streams`, `active_stream_type` | Count of active TV streams |
 | `libraries` | `total_movies`, `total_tv_shows` | Count breakdown per library name |
 | `daily` | All stream count sensors | Date-keyed breakdown of daily play counts |
+| `title`, `year`, `added_at`, `media_type` | `latest_movie`, `latest_series` | What was added, and when. Posters are not included, since the image address would contain the API key |
+| `show`, `season`, `episode` | `latest_series` | Set when the item is a season or an episode |
 
 ### Update interval
 
-Libraries and active streams are fetched every 60 seconds. The year of play history behind the stream counts is fetched every 15 minutes, since it changes slowly.
+Libraries and active streams are fetched every 60 seconds. The year of play history behind the stream counts and the latest additions are fetched every 15 minutes, since they change slowly. Both are also fetched as soon as the date changes.
 
 ---
 
@@ -148,7 +153,8 @@ Libraries and active streams are fetched every 60 seconds. The year of play hist
 ## Known Limitations
 
 - Library counts update when Tautulli scans libraries — not instantly when new media is added
-- Play counts update every 15 minutes, not every minute. Around midnight the 7-day, 30-day and this-year totals can still describe the previous day for up to 15 minutes
+- Play counts and the latest additions update every 15 minutes, not every minute
+- The latest additions come from Plex through Tautulli. While Plex is offline the sensors keep their last known value, and show `unknown` if Home Assistant started while it was offline
 - Play counts depend on Tautulli's recorded history — if Tautulli was recently installed, historical data may be incomplete
 
 ---
