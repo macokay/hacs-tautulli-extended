@@ -3,13 +3,16 @@
 from datetime import timedelta
 from pathlib import Path
 
+from aiohttp import ClientResponseError, RequestInfo
 from homeassistant.config_entries import SOURCE_RECONFIGURE, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import async_get_platforms
+from multidict import CIMultiDict, CIMultiDictProxy
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from yarl import URL as YarlURL
 
 from custom_components.tautulli_extended.const import (
     CONF_API_KEY,
@@ -412,3 +415,33 @@ async def test_the_device_is_made_by_mac_o_kay(hass, aioclient_mock):
 
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
     assert [d.manufacturer for d in devices] == ["Mac O Kay"]
+
+
+# --- errors ---
+
+
+async def test_an_http_error_does_not_put_the_api_key_in_the_log(
+    hass, aioclient_mock, caplog
+):
+    mock_tautulli(aioclient_mock)
+    entry = make_entry(hass)
+    await setup(hass, entry)
+    coordinator = _coordinator(hass, entry)
+
+    url = YarlURL(f"{URL}/api/v2?apikey={KEY}&cmd=get_activity")
+    error = ClientResponseError(
+        RequestInfo(url, "GET", CIMultiDictProxy(CIMultiDict()), url),
+        (),
+        status=500,
+        message="Internal Server Error",
+    )
+    aioclient_mock.clear_requests()
+    for cmd in ("get_libraries", "get_activity"):
+        aioclient_mock.get(
+            f"{URL}/api/v2", params={"apikey": KEY, "cmd": cmd}, exc=error
+        )
+    await coordinator.async_refresh()
+
+    assert not coordinator.last_update_success
+    assert "HTTP 500" in caplog.text
+    assert KEY not in caplog.text

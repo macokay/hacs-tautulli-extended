@@ -142,7 +142,13 @@ class TautulliCoordinator(DataUpdateCoordinator):
         try:
             fetched = await asyncio.gather(*calls)
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise UpdateFailed(f"Error communicating with Tautulli: {err}") from err
+            # The text of an aiohttp error holds the URL, and the URL holds the API key
+            reason = (
+                f"HTTP {err.status}"
+                if isinstance(err, aiohttp.ClientResponseError)
+                else type(err).__name__
+            )
+            raise UpdateFailed(f"Error communicating with Tautulli: {reason}") from None
 
         libraries, activity = fetched[0], fetched[1]
         if plays_due:

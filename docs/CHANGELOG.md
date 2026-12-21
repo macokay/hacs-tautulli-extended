@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Security
+- An HTTP error from Tautulli no longer writes the request address, which contains the API key, to the Home Assistant log
+
+---
+
 ## [1.2.1.0] - 2026-12-20
 
 ### Added
