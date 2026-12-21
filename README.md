@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="custom_components/tautulli_extended/brand/icon.svg" alt="Tautulli Extended" width="120" />
+  <img src="custom_components/tautulli_extended/brand/icon.png" alt="Tautulli Extended" width="120" />
 </p>
 
 <h1 align="center">Tautulli Extended</h1>
