@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [1.2.2.0] - 2026-12-21
 
 ### Added
 - Sensors for the latest movie and the latest series content added to Plex (disabled by default)
