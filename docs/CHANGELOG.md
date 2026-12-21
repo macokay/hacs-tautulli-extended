@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Sensors for the latest movie and the latest series content added to Plex (disabled by default)
+
+### Changed
+- The play history is also fetched as soon as the date changes, so the 7-day, 30-day and this-year totals no longer describe the previous day after midnight
+
 ### Fixed
 - If Tautulli is down while Home Assistant starts, the integration now tries again by itself instead of staying without sensors until it is reloaded
 

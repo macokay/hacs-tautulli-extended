@@ -77,6 +77,12 @@
       },
       "episode_streams_this_year": {
         "name": "Serieafspilninger (i år)"
+      },
+      "latest_movie": {
+        "name": "Seneste film"
+      },
+      "latest_series": {
+        "name": "Seneste serie"
       }
     }
   }

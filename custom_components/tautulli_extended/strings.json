@@ -77,6 +77,12 @@
       },
       "episode_streams_this_year": {
         "name": "Series Streams (This Year)"
+      },
+      "latest_movie": {
+        "name": "Latest Movie"
+      },
+      "latest_series": {
+        "name": "Latest Series"
       }
     }
   }
