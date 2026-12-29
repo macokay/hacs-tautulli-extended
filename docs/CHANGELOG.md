@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.2.2.1] - 2026-12-29
+
+### Fixed
+- The `brand` folder of the integration holds only the PNG icon, as the Marketplace catalog requires
+
+---
+
 ## [1.2.2.0] - 2026-12-21
 
 ### Added

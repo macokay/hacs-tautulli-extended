@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hacs/integration">
-    <img src="https://img.shields.io/badge/HACS-Custom-orange.svg" alt="HACS Custom" />
+  <a href="https://www.home-assistant.io/integrations/marketplace/">
+    <img src="https://img.shields.io/badge/Marketplace-Custom-41BDF5.svg" alt="Home Assistant Marketplace: custom repository" />
   </a>
   <a href="https://github.com/macokay/hacs-tautulli-extended/releases">
     <img src="https://img.shields.io/github/v/release/macokay/hacs-tautulli-extended" alt="GitHub release" />
@@ -55,15 +55,21 @@
 
 ---
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### Automatic — via HACS
+### Via the Marketplace
 
-1. Open **HACS** in Home Assistant.
-2. Go to **Integrations** → three-dot menu (⋮) → **Custom repositories**.
-3. Add `https://github.com/macokay/hacs-tautulli-extended` as **Integration**.
-4. Search for **Tautulli Extended** and click **Download**.
-5. Restart Home Assistant.
+1. In Home Assistant, go to **Settings → Marketplace**.
+2. Search for **Tautulli Extended**. Home Assistant asks you to connect a GitHub account the first time.
+3. Open **Tautulli Extended** and select **Install**.
+4. Restart Home Assistant.
+
+Not in the search results? Select **Add from link** in the upper right corner, enter
+`https://github.com/macokay/hacs-tautulli-extended` and select **Add**.
+
+Before Home Assistant 2026.11 the Marketplace was called HACS. On those versions, the same address was added
+under **Custom repositories** as an **Integration**.
 
 ### Manual
 
@@ -72,6 +78,7 @@
 3. Restart Home Assistant.
 
 ---
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
@@ -144,7 +151,7 @@ Libraries and active streams are fetched every 60 seconds. The year of play hist
 
 ## Updating
 
-**Via HACS:** HACS will notify you when an update is available. Click **Update** on the integration card.
+**Via the Marketplace:** Home Assistant shows new versions under **Settings → Updates**.
 
 **Manual:** Replace the `custom_components/tautulli_extended` folder with the new version and restart Home Assistant.
 
