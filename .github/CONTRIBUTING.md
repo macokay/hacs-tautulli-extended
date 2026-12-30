@@ -18,6 +18,7 @@ Thanks for helping. Changes are made carefully, because people run this in their
    .venv/bin/pip install --no-deps --require-hashes -r requirements-dev.txt
    .venv/bin/ruff check .
    .venv/bin/ruff format --check .
+   .venv/bin/python scripts/check_overrides.py
    .venv/bin/python -m pytest
    ```
    `requirements-dev.in` holds the direct dependencies. After changing it, regenerate the lock file:
@@ -25,6 +26,7 @@ Thanks for helping. Changes are made carefully, because people run this in their
    uv pip compile --universal --generate-hashes --strip-extras --python-version 3.14.2 --override requirements-overrides.txt requirements-dev.in -o requirements-dev.txt
    ```
    `requirements-overrides.txt` holds security fixes that Home Assistant has not pinned yet, which is why the install uses `--no-deps`.
+   Dependabot recompiles without them, so CI fails until you run the command above on its branch.
 4. Update `docs/CHANGELOG.md`.
 5. Open a pull request. Squash merge is used. Keep one logical change per pull request.
 
