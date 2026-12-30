@@ -30,6 +30,7 @@ jobs:
       - run: pip install --no-deps --require-hashes -r requirements-dev.txt
       - run: ruff check .
       - run: ruff format --check .
+      - run: python scripts/check_overrides.py
 
   test:
     name: test
